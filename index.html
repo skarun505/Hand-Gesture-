@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Language Translator - Live Tracking</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .header {
+            background: linear-gradient(135deg, #3A1F5C 0%, #5a3d7a 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            padding: 30px;
+        }
+
+        .video-section {
+            position: relative;
+        }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            height: auto;
+            display: block;
+            transform: scaleX(-1);
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+        }
+
+        .live-caption {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.95);
+            color: #00ff00;
+            padding: 25px 60px;
+            border-radius: 15px;
+            font-size: 4em;
+            font-weight: bold;
+            border: 4px solid #00ff00;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(0, 255, 0, 0.8);
+            z-index: 100;
+            min-width: 300px;
+            animation: pulse-caption 1.5s infinite;
+        }
+
+        @keyframes pulse-caption {
+
+            0%,
+            100% {
+                transform: translateX(-50%) scale(1);
+            }
+
+            50% {
+                transform: translateX(-50%) scale(1.05);
+            }
+        }
+
+        .live-caption .meaning {
+            font-size: 0.3em;
+            margin-top: 10px;
+            color: #fff;
+        }
+
+        .debug-info {
+            background: rgba(0, 255, 0, 0.9);
+            color: #000;
+            padding: 10px;
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 20;
+        }
+
+        .no-hand {
+            background: rgba(255, 255, 0, 0.9);
+        }
+
+        .finger-status {
+            position: absolute;
+            top: 50px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            z-index: 25;
+            min-width: 180px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .finger-status h4 {
+            color: #fff;
+            margin-bottom: 10px;
+            font-size: 16px;
+            text-align: left;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+
+        .finger-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            padding: 5px;
+            border-radius: 5px;
+            transition: all 0.2s;
+        }
+
+        .finger-row.up {
+            background: rgba(0, 255, 0, 0.2);
+        }
+
+        .finger-row.down {
+            background: rgba(255, 0, 0, 0.2);
+        }
+
+        .finger-label {
+            font-weight: bold;
+            color: white;
+            font-size: 14px;
+        }
+
+        .finger-state {
+            font-weight: bold;
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+
+        .finger-state.up {
+            background: #00ff00;
+            color: #000;
+        }
+
+        .finger-state.down {
+            background: #ff4444;
+            color: #fff;
+        }
+
+        .sidebar {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 15px;
+        }
+
+        .sidebar h2 {
+            color: #3A1F5C;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+
+        .gesture-item {
+            background: white;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s;
+        }
+
+        .gesture-item.active {
+            background: #00ff00;
+            transform: translateX(10px) scale(1.05);
+            box-shadow: 0 5px 20px rgba(0, 255, 0, 0.5);
+            border-left: 4px solid #00aa00;
+        }
+
+        .gesture-title {
+            font-weight: bold;
+            color: #3A1F5C;
+            font-size: 1.2em;
+            margin-bottom: 5px;
+        }
+
+        .gesture-desc {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .voice-indicator {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 0, 0, 0.9);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-weight: bold;
+            display: none;
+            z-index: 30;
+            animation: blink 0.5s infinite;
+        }
+
+        .voice-indicator.speaking {
+            display: block;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .status-bar {
+            background: #3A1F5C;
+            color: white;
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff4444;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.active {
+            background: #00ff00;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .start-button {
+            background: #00ff00;
+            color: #000;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .start-button:hover:not(:disabled) {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(0, 255, 0, 0.3);
+        }
+
+        .controls {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e9ecef;
+            border-radius: 10px;
+        }
+
+        .controls label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        @media (max-width: 968px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .live-caption {
+                font-size: 2em;
+                padding: 15px 30px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤟 Live Sign Language Translator</h1>
+            <p>Real-time Tracking with Voice Output</p>
+        </div>
+
+        <div class="main-content">
+            <div class="video-section">
+                <div class="video-wrapper">
+                    <video id="webcam" autoplay playsinline></video>
+                    <canvas id="canvas"></canvas>
+                    <div class="debug-info" id="debug-info">Starting...</div>
+
+                    <!-- NEW: Finger Status Panel -->
+                    <div class="finger-status" id="finger-status">
+                        <h4>👆 Finger Tracking</h4>
+                        <div class="finger-row" id="thumb-row">
+                            <span class="finger-label">👍 Thumb</span>
+                            <span class="finger-state" id="thumb-state">-</span>
+                        </div>
+                        <div class="finger-row" id="index-row">
+                            <span class="finger-label">☝️ Index</span>
+                            <span class="finger-state" id="index-state">-</span>
+                        </div>
+                        <div class="finger-row" id="middle-row">
+                            <span class="finger-label">🖕 Middle</span>
+                            <span class="finger-state" id="middle-state">-</span>
+                        </div>
+                        <div class="finger-row" id="ring-row">
+                            <span class="finger-label">💍 Ring</span>
+                            <span class="finger-state" id="ring-state">-</span>
+                        </div>
+                        <div class="finger-row" id="pinky-row">
+                            <span class="finger-label">🤙 Pinky</span>
+                            <span class="finger-state" id="pinky-state">-</span>
+                        </div>
+                    </div>
+
+                    <div class="voice-indicator" id="voice-indicator">🔊 Speaking...</div>
+                    <div class="live-caption" id="live-caption">
+                        <div id="gesture-text">Show a gesture</div>
+                        <div class="meaning" id="gesture-meaning">Waiting...</div>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <label>
+                        <input type="checkbox" id="voice-toggle" checked>
+                        🔊 Voice Output (Text-to-Speech)
+                    </label>
+                    <label>
+                        <input type="checkbox" id="continuous-speak" checked>
+                        🔁 Continuous Voice (speaks on every change)
+                    </label>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <h2>📖 Live Gestures</h2>
+
+                <div class="gesture-item" id="item-HELLO">
+                    <div class="gesture-title">👋 HELLO</div>
+                    <div class="gesture-desc">All 5 fingers up</div>
+                </div>
+
+                <div class="gesture-item" id="item-THANK YOU">
+                    <div class="gesture-title">🙏 THANK YOU</div>
+                    <div class="gesture-desc">4 fingers, no thumb</div>
+                </div>
+
+                <div class="gesture-item" id="item-YES">
+                    <div class="gesture-title">✅ YES</div>
+                    <div class="gesture-desc">Closed fist</div>
+                </div>
+
+                <div class="gesture-item" id="item-NO">
+                    <div class="gesture-title">❌ NO</div>
+                    <div class="gesture-desc">Peace sign</div>
+                </div>
+
+                <div class="gesture-item" id="item-OK">
+                    <div class="gesture-title">👌 OK</div>
+                    <div class="gesture-desc">Thumb & index circle</div>
+                </div>
+
+                <div class="gesture-item" id="item-I LOVE YOU">
+                    <div class="gesture-title">❤️ I LOVE YOU</div>
+                    <div class="gesture-desc">Thumb + index + pinky</div>
+                </div>
+
+                <div class="gesture-item" id="item-HELP">
+                    <div class="gesture-title">🆘 HELP</div>
+                    <div class="gesture-desc">4 fingers, no pinky</div>
+                </div>
+
+                <div class="gesture-item" id="item-PLEASE">
+                    <div class="gesture-title">🙏 PLEASE</div>
+                    <div class="gesture-desc">Open hand</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="status-dot" id="status-dot"></div>
+                <span id="status-text">Click Start</span>
+            </div>
+            <button class="start-button" id="start-button" onclick="startCamera()">Start Live Tracking</button>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const liveCaption = document.getElementById('live-caption');
+        const gestureText = document.getElementById('gesture-text');
+        const gestureMeaning = document.getElementById('gesture-meaning');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const startButton = document.getElementById('start-button');
+        const debugInfo = document.getElementById('debug-info');
+        const voiceIndicator = document.getElementById('voice-indicator');
+        const voiceToggle = document.getElementById('voice-toggle');
+        const continuousSpeak = document.getElementById('continuous-speak');
+
+        let isRunning = false;
+        let hands = null;
+        let frameCount = 0;
+        let lastGesture = null;
+        let speechSynth = window.speechSynthesis;
+
+        const gestureMeanings = {
+            "HELLO": "👋 Hi, Greetings",
+            "THANK YOU": "🙏 Thanks, Gratitude",
+            "HELP": "🆘 Need Assistance",
+            "PLEASE": "🙏 Please, Request",
+            "YES": "✅ Yes, Agree",
+            "NO": "❌ No, Disagree",
+            "OK": "👌 OK, All Good",
+            "I LOVE YOU": "❤️ I Love You"
+        };
+
+        function speak(text) {
+            if (!voiceToggle.checked) return;
+            speechSynth.cancel();
+            voiceIndicator.classList.add('speaking');
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 1.0;
+            utterance.onend = () => voiceIndicator.classList.remove('speaking');
+            speechSynth.speak(utterance);
+        }
+
+        function updateFingerStatus(finger, isUp) {
+            const row = document.getElementById(`${finger}-row`);
+            const state = document.getElementById(`${finger}-state`);
+
+            if (isUp) {
+                row.classList.remove('down');
+                row.classList.add('up');
+                state.classList.remove('down');
+                state.classList.add('up');
+                state.innerText = "UP";
+            } else {
+                row.classList.remove('up');
+                row.classList.add('down');
+                state.classList.remove('up');
+                state.classList.add('down');
+                state.innerText = "DOWN";
+            }
+        }
+
+        function recognizeGesture(landmarks) {
+            // Check finger states
+            const indexUp = landmarks[8].y < landmarks[6].y;
+            const middleUp = landmarks[12].y < landmarks[10].y;
+            const ringUp = landmarks[16].y < landmarks[14].y;
+            const pinkyUp = landmarks[20].y < landmarks[18].y;
+
+            // Thumb check (x-axis distance)
+            const thumbOut = Math.abs(landmarks[4].x - landmarks[0].x) > Math.abs(landmarks[3].x - landmarks[0].x);
+
+            // Update UI
+            updateFingerStatus('thumb', thumbOut);
+            updateFingerStatus('index', indexUp);
+            updateFingerStatus('middle', middleUp);
+            updateFingerStatus('ring', ringUp);
+            updateFingerStatus('pinky', pinkyUp);
+
+            const fingersUp = [thumbOut, indexUp, middleUp, ringUp, pinkyUp].filter(x => x).length;
+
+            // HELLO
+            if (fingersUp === 5 && indexUp && middleUp && ringUp && pinkyUp) return "HELLO";
+
+            // THANK YOU
+            if (fingersUp === 4 && !thumbOut && indexUp && middleUp && ringUp && pinkyUp) return "THANK YOU";
+
+            // YES
+            if (fingersUp === 0 || (fingersUp === 1 && !indexUp)) return "YES";
+
+            // NO
+            if (fingersUp === 2 && indexUp && middleUp && !ringUp && !pinkyUp) return "NO";
+
+            // OK
+            const dist = Math.sqrt(Math.pow(landmarks[4].x - landmarks[8].x, 2) + Math.pow(landmarks[4].y - landmarks[8].y, 2));
+            if (dist < 0.1 && middleUp) return "OK";
+
+            // I LOVE YOU
+            if (thumbOut && indexUp && !middleUp && !ringUp && pinkyUp) return "I LOVE YOU";
+
+            // HELP
+            if (fingersUp === 4 && thumbOut && indexUp && middleUp && ringUp && !pinkyUp) return "HELP";
+
+            // PLEASE
+            if (fingersUp >= 4 && thumbOut) return "PLEASE";
+
+            return null;
+        }
+
+        function onResults(results) {
+            frameCount++;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            document.querySelectorAll('.gesture-item').forEach(item => {
+                item.classList.remove('active');
+            });
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                debugInfo.innerText = `✅ Tracking: Frame ${frameCount}`;
+                debugInfo.classList.remove('no-hand');
+
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Draw connections
+                    drawConnectors(ctx, landmarks, HANDS_CONNECTIONS, { color: '#00FF00', lineWidth: 8 });
+                    drawLandmarks(ctx, landmarks, { color: '#FF0000', lineWidth: 4, radius: 8 });
+
+                    // Draw extra yellow highlight on tips
+                    [4, 8, 12, 16, 20].forEach(tip => {
+                        const point = landmarks[tip];
+                        ctx.beginPath();
+                        ctx.arc(point.x * canvas.width, point.y * canvas.height, 12, 0, 2 * Math.PI);
+                        ctx.strokeStyle = "#FFFF00";
+                        ctx.lineWidth = 3;
+                        ctx.stroke();
+                    });
+
+                    const gesture = recognizeGesture(landmarks);
+
+                    if (gesture) {
+                        gestureText.innerText = gesture;
+                        gestureMeaning.innerText = gestureMeanings[gesture];
+                        document.getElementById(`item-${gesture}`)?.classList.add('active');
+
+                        if (gesture !== lastGesture) {
+                            if (continuousSpeak.checked) speak(gesture);
+                            lastGesture = gesture;
+                        }
+                    } else {
+                        gestureText.innerText = "Show a gesture";
+                        gestureMeaning.innerText = "Waiting...";
+                        lastGesture = null;
+                    }
+                }
+            } else {
+                debugInfo.innerText = `⚠️ No hand: Frame ${frameCount}`;
+                debugInfo.classList.add('no-hand');
+                gestureText.innerText = "Show your hand";
+                gestureMeaning.innerText = "Move hand into view";
+                lastGesture = null;
+
+                ['thumb', 'index', 'middle', 'ring', 'pinky'].forEach(f => updateFingerStatus(f, false));
+            }
+
+            ctx.restore();
+        }
+
+        async function startCamera() {
+            if (isRunning) return;
+
+            statusText.innerText = "Loading AI...";
+            startButton.disabled = true;
+
+            try {
+                hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.3,
+                    minTrackingConfidence: 0.3
+                });
+
+                hands.onResults(onResults);
+
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720, facingMode: 'user' }
+                });
+
+                video.srcObject = stream;
+                await new Promise(resolve => video.onloadedmetadata = resolve);
+                await video.play();
+
+                isRunning = true;
+                statusDot.classList.add('active');
+                statusText.innerText = "🎯 Live Tracking Active!";
+                startButton.innerText = "✓ Running";
+
+                const camera = new Camera(video, {
+                    onFrame: async () => await hands.send({ image: video }),
+                    width: 1280,
+                    height: 720
+                });
+                camera.start();
+
+                speak("Live tracking started");
+
+            } catch (error) {
+                alert('Error: ' + error.message);
+                startButton.disabled = false;
+            }
+        }
+    </script>
+</body>
+
+</html>

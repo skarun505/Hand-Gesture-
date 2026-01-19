@@ -1,0 +1,6 @@
+streamlit
+pyttsx3
+opencv-python-headless
+mediapipe
+numpy
+pillow
