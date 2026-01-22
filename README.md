@@ -150,7 +150,7 @@ Hand Gesture/
 4. **Gesture History**: Log and save recognized gestures
 5. **Deep Learning**: Implement ML-based gesture recognition
 6. **Mobile App**: Port to Android/iOS
-7. **Web Interface**: Create browser-based version using Streamlit
+7. **Web Interface**: ✅ Implemented browser-based version using Streamlit (see `app.py`)
 
 ## Troubleshooting
 
